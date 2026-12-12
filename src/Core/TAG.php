@@ -149,11 +149,26 @@ class TAG
     }
 
     /**
-     * Detach the clone from its parent so it can be appended elsewhere.
+     * A clone is a detached deep copy: the tags inside it are cloned too, so it
+     * can be changed and appended elsewhere without touching the original.
      */
     public function __clone()
     {
         $this->parent = null;
+        $this->appendBeforeList = $this->cloneContent($this->appendBeforeList);
+        $this->appendList = $this->cloneContent($this->appendList);
+        $this->appendAfterList = $this->cloneContent($this->appendAfterList);
+
+        foreach ($this->appendList as $child) {
+            if ($child instanceof TAG) {
+                $child->setParent($this);
+            }
+        }
+    }
+
+    private function cloneContent(array $content): array
+    {
+        return array_map(fn (mixed $node) => $node instanceof TAG ? clone $node : $node, $content);
     }
 
     /**

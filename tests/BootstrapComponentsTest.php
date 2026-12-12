@@ -214,4 +214,17 @@ class BootstrapComponentsTest extends TestCase
             $this->assertNotSame('', $component->render(), "{$short} should render");
         }
     }
+
+    public function testClonedAlertKeepsItsOwnCloseButton(): void
+    {
+        $alert = BS::alert(html: 'x')->dismissible();
+        $copy = clone $alert;
+
+        $copy->dismissible();
+        $this->assertSame(1, substr_count((string) $copy, 'btn-close'));
+
+        $copy->dismissible(false);
+        $this->assertStringNotContainsString('btn-close', (string) $copy);
+        $this->assertStringContainsString('btn-close', (string) $alert);
+    }
 }

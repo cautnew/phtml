@@ -22,6 +22,18 @@ class ALERT extends BS
     $this->setParameters($args);
   }
 
+  public function __clone()
+  {
+    $position = array_search($this->closeButton, $this->getAppendList(), true);
+
+    parent::__clone();
+
+    // Point at the cloned button, not at the one that belongs to the original alert.
+    if ($this->closeButton !== null) {
+      $this->closeButton = $position === false ? clone $this->closeButton : $this->getAppendList()[$position];
+    }
+  }
+
   public function __toString(): string
   {
     return $this->render();

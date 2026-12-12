@@ -309,4 +309,31 @@ class TagBehaviourTest extends TestCase
     {
         $this->assertSame('a<br />b', (string) TAG::br()->appendBefore('a')->appendAfter('b'));
     }
+
+    public function testCloneCopiesTheWholeContent(): void
+    {
+        $original = TAG::div()->append(TAG::ul()->append(TAG::li(html: 'a')))
+            ->appendBefore(TAG::hr())
+            ->appendAfter(TAG::br());
+
+        $copy = clone $original;
+        $copy->getAppendList()[0]->getAppendList()[0]->addClass('changed');
+        $copy->getAppendBeforeList()[0]->addClass('x');
+        $copy->getAppendAfterList()[0]->addClass('y');
+
+        $this->assertSame('<hr /><div><ul><li>a</li></ul></div><br />', (string) $original);
+        $this->assertSame('<hr class="x" /><div><ul><li class="changed">a</li></ul></div><br class="y" />', (string) $copy);
+    }
+
+    public function testClonedContentBelongsToTheClone(): void
+    {
+        $original = TAG::div()->append(TAG::span());
+        TAG::section()->append($original);
+
+        $copy = clone $original;
+
+        $this->assertNull($copy->getParent());
+        $this->assertSame($copy, $copy->getAppendList()[0]->getParent());
+        $this->assertSame($original, $original->getAppendList()[0]->getParent());
+    }
 }
