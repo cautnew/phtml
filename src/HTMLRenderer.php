@@ -2,7 +2,9 @@
 
 namespace CN\PHTML;
 
+use CN\PHTML\Core\PRE;
 use CN\PHTML\Core\TAG;
+use CN\PHTML\Core\TEXTAREA;
 
 class HTMLRenderer
 {
@@ -13,6 +15,10 @@ class HTMLRenderer
 
     private function renderProp(string $prop, string $value): string
     {
+        if ($this->rootTag->isParsed()) {
+            $value = Escaper::attribute($value);
+        }
+
         return " {$prop}=\"{$value}\"";
     }
 
@@ -56,26 +62,24 @@ class HTMLRenderer
         return null;
     }
 
+    /** Empty ids and names are skipped, unless the parsed HTML had them. */
+    private function isWritten(?string $value): bool
+    {
+        return $value !== null && ($value !== '' || $this->rootTag->isParsed());
+    }
+
     private function renderId(): ?string
     {
         $id = $this->rootTag->getId();
 
-        if ($id !== null && $id !== '') {
-            return $this->renderProp('id', $id);
-        }
-
-        return null;
+        return $this->isWritten($id) ? $this->renderProp('id', $id) : null;
     }
 
     private function renderName(): ?string
     {
         $name = $this->rootTag->getName();
 
-        if ($name !== null && $name !== '') {
-            return $this->renderProp('name', $name);
-        }
-
-        return null;
+        return $this->isWritten($name) ? $this->renderProp('name', $name) : null;
     }
 
     private function renderParameters(): ?string
@@ -202,14 +206,27 @@ class HTMLRenderer
         return $html;
     }
 
+    /**
+     * The HTML parser ignores a line break right after <pre> and <textarea>, so
+     * parsed content that starts with one needs it doubled. SVG and MathML
+     * elements with those names are plain TAG objects and are not affected.
+     */
+    private function needsExtraLineBreak(string $content): bool
+    {
+        return $this->rootTag->isParsed()
+            && str_starts_with($content, "\n")
+            && ($this->rootTag instanceof PRE || $this->rootTag instanceof TEXTAREA);
+    }
+
     public function compile(): string
     {
         $html = $this->renderStartTag();
         $html .= $this->renderTagAttributes();
 
         if ($this->rootTag->isAllowContent()) {
+            $content = $this->renderAppendList();
             $html .= ">";
-            $html .= $this->renderAppendList();
+            $html .= $this->needsExtraLineBreak($content) ? "\n{$content}" : $content;
         }
 
         $html .= $this->renderCloseTag();

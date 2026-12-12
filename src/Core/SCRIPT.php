@@ -12,6 +12,8 @@ namespace CN\PHTML\Core;
  */
 class SCRIPT extends TAG
 {
+    protected bool $rawTextContent = true;
+
     /**
      * Create a new SCRIPT tag.
      *

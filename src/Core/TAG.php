@@ -137,6 +137,10 @@ class TAG
     protected bool $allowParameter = true;
     /** Whether inner content may be appended to this tag. */
     protected bool $allowContent = true;
+    /** Whether the content is raw text (script, style...), never escaped. */
+    protected bool $rawTextContent = false;
+    /** Whether the tag was built from parsed HTML, see markAsParsed(). */
+    private bool $parsed = false;
 
     protected int $level = 0;
 
@@ -279,6 +283,19 @@ class TAG
             throw new ContentNotAllowedException($this->tagType);
         }
 
+        if ($content instanceof FRAGMENT) {
+            if ($replace) {
+                $this->clearAppend();
+            }
+
+            foreach ($content->getNodes() as $node) {
+                // Not $this->append(): TITLE replaces its content on every call.
+                self::append($node);
+            }
+
+            return $this;
+        }
+
         if ($content instanceof ArrayTAG) {
             return $this->setAppendList($content);
         } else if ($content === null || $content === '') {
@@ -328,6 +345,14 @@ class TAG
      */
     public function appendBefore(TAG|ArrayTAG|string|null $content): self
     {
+        if ($content instanceof FRAGMENT) {
+            foreach ($content->getNodes() as $node) {
+                $this->appendBefore($node);
+            }
+
+            return $this;
+        }
+
         if ($content instanceof ArrayTAG) {
             return $this->setAppendBeforeList($content);
         } else if ($content === null || $content === '') {
@@ -372,6 +397,14 @@ class TAG
      */
     public function appendAfter(TAG|ArrayTAG|string|null $content): self
     {
+        if ($content instanceof FRAGMENT) {
+            foreach ($content->getNodes() as $node) {
+                $this->appendAfter($node);
+            }
+
+            return $this;
+        }
+
         if ($content instanceof ArrayTAG) {
             return $this->setAppendAfterList($content);
         } else if ($content === null || $content === '') {
@@ -424,6 +457,44 @@ class TAG
     public function allowContent(bool $allowContent = true): self
     {
         return $this->setAllowContent($allowContent);
+    }
+
+    /**
+     * Mark the tag as built from parsed HTML. Its attribute values are then plain
+     * text, as in the DOM, escaped when rendered, and any CSS property may be set
+     * with setStyle(). Tags built by hand keep writing values exactly as given.
+     */
+    public function markAsParsed(): self
+    {
+        $this->parsed = true;
+
+        return $this;
+    }
+
+    /**
+     * Whether the tag was built from parsed HTML.
+     */
+    public function isParsed(): bool
+    {
+        return $this->parsed;
+    }
+
+    /**
+     * Whether the content is raw text, as in <script> and <style>.
+     */
+    public function holdsRawText(): bool
+    {
+        return $this->rawTextContent;
+    }
+
+    /**
+     * Declare the content as raw text, never to be escaped.
+     */
+    public function setRawTextContent(bool $rawTextContent = true): self
+    {
+        $this->rawTextContent = $rawTextContent;
+
+        return $this;
     }
 
     /**
@@ -539,6 +610,7 @@ class TAG
         }
 
         if (in_array($parameter, $this->permBooleanAttr, true)) {
+            unset($this->parameters[$parameter]);
             $this->parametersBoolean[$parameter] = (bool) $value;
             return $this;
         }
@@ -607,6 +679,43 @@ class TAG
     }
 
     /**
+     * Store an attribute exactly as it was read, as HTMLParser does: there are no
+     * special names ("html", "append"...) and empty values are kept. It replaces
+     * any previous value of the attribute.
+     */
+    public function setRawAttribute(string $name, string $value): self
+    {
+        unset($this->parameters[$name], $this->parametersBoolean[$name]);
+
+        if ($value === '' && ($name === 'hidden' || in_array($name, $this->permBooleanAttr, true))) {
+            $this->parametersBoolean[$name] = true;
+
+            return $this;
+        }
+
+        if (str_starts_with($name, 'data-')) {
+            return $this->setDataAttribute(substr($name, 5), $value);
+        }
+
+        if (str_starts_with($name, 'aria-')) {
+            return $this->setAriaAttribute(substr($name, 5), $value);
+        }
+
+        if ($name === 'style') {
+            $this->styleAttributes = [];
+        }
+
+        match ($name) {
+            'id' => $this->id = $value,
+            'name' => $this->name = $value,
+            'class' => $this->classList = array_values(array_unique(preg_split('/[ \t\n\f\r]+/', $value, -1, PREG_SPLIT_NO_EMPTY))),
+            default => $this->parameters[$name] = $value,
+        };
+
+        return $this;
+    }
+
+    /**
      * Alias of setParameter().
      */
     public function setAttribute(string $parameter, mixed $value): self
@@ -653,17 +762,28 @@ class TAG
     /**
      * Set one inline CSS property.
      *
-     * @throws ParametersNotAllowedException If the property is not in the allowed list.
+     * @throws ParametersNotAllowedException If the property is not in the allowed
+     *         list (parsed tags accept any property).
      */
     public function setStyleParameter(string $parameter, string $value): self
     {
-        if (!in_array($parameter, $this->permStyleAttr)) {
+        if (!$this->isAllowedStyleProperty($parameter)) {
             throw new ParametersNotAllowedException($this->tagType);
         }
 
         $this->styleAttributes[$parameter] = $value;
 
         return $this;
+    }
+
+    private function isAllowedStyleProperty(string $property): bool
+    {
+        if (in_array($property, $this->permStyleAttr, true)) {
+            return true;
+        }
+
+        // Parsed documents may use any property, so only the syntax of the name is checked.
+        return $this->parsed && preg_match('/^-{0,2}[a-z_][\w-]*\z/i', $property) === 1;
     }
 
     /**

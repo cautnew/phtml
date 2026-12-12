@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 class CoreTagsTest extends TestCase
 {
     /** Classes that are not tags by themselves or need mandatory arguments. */
-    private const SKIPPED = ['TAG', 'NONCONTENTTAG', 'OPTION'];
+    private const SKIPPED = ['TAG', 'NONCONTENTTAG', 'FRAGMENT', 'OPTION'];
 
     /** Tags whose class name differs from the HTML tag name. */
     private const TAG_NAMES = [

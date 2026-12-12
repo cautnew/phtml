@@ -11,6 +11,8 @@ namespace CN\PHTML\Core;
  */
 class IFRAME extends TAG
 {
+    protected bool $rawTextContent = true;
+
     /**
      * Create a new IFRAME tag.
      *
