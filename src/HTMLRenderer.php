@@ -41,135 +41,15 @@ class HTMLRenderer
 
     protected function renderTagAttributes(): string
     {
-        $html = $this->renderClasslist();
-        $html .= $this->renderId();
-        $html .= $this->renderName();
-        $html .= $this->renderParameters();
-        $html .= $this->renderStyleAttributes();
-        $html .= $this->renderDataParameters();
-        $html .= $this->renderAriaParameters();
-        $html .= $this->renderBooleanParameters();
+        $booleans = $this->rootTag->getBooleanAttributes();
+        $html = '';
+
+        foreach ($this->rootTag->getAttributes() as $name => $value) {
+            // Boolean attributes are written without a value.
+            $html .= ($booleans[$name] ?? false) === true ? " {$name}" : $this->renderProp($name, $value);
+        }
 
         return $html;
-    }
-    
-    private function renderClasslist(): ?string
-    {
-        if (!empty($this->rootTag->getClassList())) {
-            return $this->renderProp('class', join(' ', $this->rootTag->getClassList()));
-        }
-
-        return null;
-    }
-
-    /** Empty ids and names are skipped, unless the parsed HTML had them. */
-    private function isWritten(?string $value): bool
-    {
-        return $value !== null && ($value !== '' || $this->rootTag->isParsed());
-    }
-
-    private function renderId(): ?string
-    {
-        $id = $this->rootTag->getId();
-
-        return $this->isWritten($id) ? $this->renderProp('id', $id) : null;
-    }
-
-    private function renderName(): ?string
-    {
-        $name = $this->rootTag->getName();
-
-        return $this->isWritten($name) ? $this->renderProp('name', $name) : null;
-    }
-
-    private function renderParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getParameters() as $parameter => $value) {
-            if (is_array($value)) {
-                $value = join(' ', $value);
-            }
-
-            if ($parameter === 'style') {
-                $value = $this->mergeStyle($value);
-            }
-
-            $html .= $this->renderProp($parameter, $value);
-        }
-
-        return ($html !== "") ? $html : null;
-    }
-
-    private function renderStyleAttributes(): ?string
-    {
-        if (isset($this->rootTag->getParameters()['style'])) {
-            return null; // Already rendered, merged, by renderParameters().
-        }
-
-        $declarations = $this->compileStyleDeclarations();
-
-        return ($declarations !== "") ? $this->renderProp('style', $declarations) : null;
-    }
-
-    private function compileStyleDeclarations(): string
-    {
-        $declarations = "";
-        foreach ($this->rootTag->getStyleAttributes() as $property => $value) {
-            $declarations .= "{$property}: {$value};";
-        }
-
-        return $declarations;
-    }
-
-    /**
-     * Join the "style" attribute with the declarations set by setStyle(). The
-     * latter come last, so they win in the CSS cascade.
-     */
-    private function mergeStyle(string $style): string
-    {
-        $declarations = $this->compileStyleDeclarations();
-
-        if ($declarations === "") {
-            return $style;
-        }
-
-        $style = rtrim($style);
-
-        return (str_ends_with($style, ';') ? $style : "{$style};") . $declarations;
-    }
-
-    private function renderDataParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getDataAttributes() as $parameter => $value) {
-            $html .= $this->renderProp("data-{$parameter}", $value);
-        }
-
-        return ($html !== "") ? $html : null;
-    }
-
-    private function renderAriaParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getAriaAttributes() as $parameter => $value) {
-            $html .= $this->renderProp("aria-{$parameter}", $value);
-        }
-
-        return ($html !== "") ? $html : null;
-    }
-
-    private function renderBooleanParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getBooleanAttributes() as $parameter => $value) {
-            if ($value !== true) {
-                continue;
-            }
-
-            $html .= " {$parameter}";
-        }
-
-        return ($html !== "") ? $html : null;
     }
 
     protected function renderAppendBeforeList(): string

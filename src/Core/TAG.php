@@ -5,6 +5,9 @@ namespace CN\PHTML\Core;
 use CN\PHTML\Exceptions\ContentNotAllowedException;
 use CN\PHTML\Exceptions\ParametersNotAllowedException;
 use CN\PHTML\ArrayTAG;
+use CN\PHTML\Concerns\AccessesAttributes;
+use CN\PHTML\Concerns\MutatesTree;
+use CN\PHTML\Concerns\NavigatesTree;
 use CN\PHTML\HTMLRenderer;
 
 /**
@@ -18,6 +21,10 @@ use CN\PHTML\HTMLRenderer;
  */
 class TAG
 {
+    use AccessesAttributes;
+    use MutatesTree;
+    use NavigatesTree;
+
     /** Tag this one was appended to. */
     private ?TAG $parent = null;
 
@@ -288,7 +295,7 @@ class TAG
                 $this->clearAppend();
             }
 
-            foreach ($content->getNodes() as $node) {
+            foreach ($content->getAppendList() as $node) {
                 // Not $this->append(): TITLE replaces its content on every call.
                 self::append($node);
             }
@@ -342,7 +349,7 @@ class TAG
     public function appendBefore(TAG|ArrayTAG|string|null $content): self
     {
         if ($content instanceof FRAGMENT) {
-            foreach ($content->getNodes() as $node) {
+            foreach ($content->getAppendList() as $node) {
                 $this->appendBefore($node);
             }
 
@@ -394,7 +401,7 @@ class TAG
     public function appendAfter(TAG|ArrayTAG|string|null $content): self
     {
         if ($content instanceof FRAGMENT) {
-            foreach ($content->getNodes() as $node) {
+            foreach ($content->getAppendList() as $node) {
                 $this->appendAfter($node);
             }
 

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace CN\PHTML\Core;
 
+use CN\PHTML\ArrayTAG;
+use LogicException;
+
 /**
  * Class FRAGMENT
  *
@@ -28,16 +31,16 @@ class FRAGMENT extends TAG
 
     public function render(): string
     {
-        return implode('', $this->getNodes());
+        return implode('', $this->getAppendList());
     }
 
-    /**
-     * Every node of the fragment, in the order they are rendered.
-     *
-     * @return array<TAG|string>
-     */
-    public function getNodes(): array
+    public function appendBefore(TAG|ArrayTAG|string|null $content): self
     {
-        return [...$this->getAppendBeforeList(), ...$this->getAppendList(), ...$this->getAppendAfterList()];
+        throw new LogicException('A fragment has nothing around it: use prepend() or append().');
+    }
+
+    public function appendAfter(TAG|ArrayTAG|string|null $content): self
+    {
+        throw new LogicException('A fragment has nothing around it: use prepend() or append().');
     }
 }
