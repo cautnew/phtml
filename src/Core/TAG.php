@@ -302,19 +302,15 @@ class TAG
             return $this;
         }
 
-        $objAppended = null;
-        if ($content instanceof TAG) {
-            $objAppended = $content;
-            $objAppended->setParent($this);
-        } else {
-            $objAppended = $content;
+        if ($replace) {
+            $this->clearAppend();
         }
 
-        if ($replace) {
-            $this->appendList = [$objAppended];
-        } else {
-            $this->appendList[] = $objAppended;
+        if ($content instanceof TAG) {
+            $content->setParent($this);
         }
+
+        $this->appendList[] = $content;
 
         return $this;
     }
@@ -429,6 +425,12 @@ class TAG
      */
     public function clearAppend(): self
     {
+        foreach ($this->appendList as $node) {
+            if ($node instanceof TAG && $node->getParent() === $this) {
+                $node->setParent(null);
+            }
+        }
+
         $this->appendList = [];
 
         return $this;

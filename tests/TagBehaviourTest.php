@@ -336,4 +336,26 @@ class TagBehaviourTest extends TestCase
         $this->assertSame($copy, $copy->getAppendList()[0]->getParent());
         $this->assertSame($original, $original->getAppendList()[0]->getParent());
     }
+
+    public function testReplacedContentForgetsItsParent(): void
+    {
+        $old = TAG::p();
+        $div = TAG::div()->append($old);
+
+        $div->append('new', true);
+        $this->assertNull($old->getParent());
+
+        $div->append($old);
+        $div->clearAppend();
+        $this->assertNull($old->getParent());
+    }
+
+    public function testContentReplacedByItselfKeepsItsParent(): void
+    {
+        $p = TAG::p();
+        $div = TAG::div()->append($p)->append($p, true);
+
+        $this->assertSame($div, $p->getParent());
+        $this->assertSame([$p], $div->getAppendList());
+    }
 }
