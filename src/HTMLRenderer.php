@@ -86,6 +86,10 @@ class HTMLRenderer
                 $value = join(' ', $value);
             }
 
+            if ($parameter === 'style') {
+                $value = $this->mergeStyle($value);
+            }
+
             $html .= $this->renderProp($parameter, $value);
         }
 
@@ -94,12 +98,40 @@ class HTMLRenderer
 
     private function renderStyleAttributes(): ?string
     {
-        $html = "";
-        foreach ($this->rootTag->getStyleAttributes() as $parameter => $value) {
-            $html .= "{$parameter}: {$value};";
+        if (isset($this->rootTag->getParameters()['style'])) {
+            return null; // Already rendered, merged, by renderParameters().
         }
 
-        return ($html !== "") ? $this->renderProp('style', $html) : null;
+        $declarations = $this->compileStyleDeclarations();
+
+        return ($declarations !== "") ? $this->renderProp('style', $declarations) : null;
+    }
+
+    private function compileStyleDeclarations(): string
+    {
+        $declarations = "";
+        foreach ($this->rootTag->getStyleAttributes() as $property => $value) {
+            $declarations .= "{$property}: {$value};";
+        }
+
+        return $declarations;
+    }
+
+    /**
+     * Join the "style" attribute with the declarations set by setStyle(). The
+     * latter come last, so they win in the CSS cascade.
+     */
+    private function mergeStyle(string $style): string
+    {
+        $declarations = $this->compileStyleDeclarations();
+
+        if ($declarations === "") {
+            return $style;
+        }
+
+        $style = rtrim($style);
+
+        return (str_ends_with($style, ';') ? $style : "{$style};") . $declarations;
     }
 
     private function renderDataParameters(): ?string

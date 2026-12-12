@@ -236,4 +236,36 @@ class TagBehaviourTest extends TestCase
         $this->assertSame('<div></div>', (string) TAG::div(hidden: 0));
         $this->assertSame('<div></div>', (string) TAG::div(hidden: '0'));
     }
+
+    public function testStyleAttributeAndSetStyleAreRenderedAsOneAttribute(): void
+    {
+        $this->assertSame(
+            '<div style="color: red;color: blue;" title="t"></div>',
+            (string) TAG::div(style: 'color: red', title: 't')->setStyle('color', 'blue')
+        );
+        $this->assertSame(
+            '<div style="color: red;margin: 0;"></div>',
+            (string) TAG::div(style: 'color: red; ')->setStyle('margin', '0')
+        );
+    }
+
+    public function testStyleAttributeAloneIsKeptAsWritten(): void
+    {
+        $this->assertSame('<div style="color: red; margin:0 "></div>', (string) TAG::div(style: 'color: red; margin:0 '));
+    }
+
+    public function testSettingTheStyleAttributeReplacesEarlierDeclarations(): void
+    {
+        $div = TAG::div()->setStyle('color', 'blue')->setAttribute('style', 'color: red');
+
+        $this->assertSame('<div style="color: red"></div>', (string) $div);
+    }
+
+    public function testDataAndAriaAttributesAreNeverRenderedTwice(): void
+    {
+        $this->assertSame('<div data-x="2"></div>', (string) TAG::div()->setAttribute('data-x', '1')->data('x', '2'));
+        $this->assertSame('<div data-x="2"></div>', (string) TAG::div()->data('x', '1')->setAttribute('data-x', '2'));
+        $this->assertSame('<div aria-label="2"></div>', (string) TAG::div()->setAttribute('aria-label', '1')->aria('label', '2'));
+        $this->assertSame('<div aria-label="2"></div>', (string) TAG::div()->aria('label', '1')->setAttribute('aria-label', '2'));
+    }
 }

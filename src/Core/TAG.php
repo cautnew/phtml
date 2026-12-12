@@ -527,6 +527,20 @@ class TAG
             return $this;
         }
 
+        // Keep a single copy of data-* and aria-* values already set by data() or aria().
+        if (str_starts_with($parameter, 'data-') && array_key_exists(substr($parameter, 5), $this->parametersData)) {
+            return $this->setDataAttribute(substr($parameter, 5), is_array($value) ? implode(' ', $value) : (string) $value);
+        }
+
+        if (str_starts_with($parameter, 'aria-') && array_key_exists(substr($parameter, 5), $this->parametersAria)) {
+            return $this->setAriaAttribute(substr($parameter, 5), is_array($value) ? implode(' ', $value) : (string) $value);
+        }
+
+        // As in the DOM, setting the style attribute replaces the whole inline style.
+        if ($parameter === 'style') {
+            $this->styleAttributes = [];
+        }
+
         $this->parameters[$parameter] = $value;
 
         return $this;
@@ -732,6 +746,7 @@ class TAG
      */
     public function setDataAttribute(string $data, string|array $value): self
     {
+        unset($this->parameters["data-{$data}"]);
         $this->parametersData[$data] = $value;
         return $this;
     }
@@ -781,6 +796,7 @@ class TAG
      */
     public function setAriaAttribute(string $aria, string $value): self
     {
+        unset($this->parameters["aria-{$aria}"]);
         $this->parametersAria[$aria] = $value;
         return $this;
     }
