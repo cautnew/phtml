@@ -140,6 +140,14 @@ class TreeNavigationTest extends TestCase
         $this->assertNull($div->getAttribute('inert'));
     }
 
+    public function testListValuesAreJoined(): void
+    {
+        $div = TAG::div()->setDataAttribute('ids', ['1', '2']);
+
+        $this->assertSame('1 2', $div->getAttribute('data-ids'));
+        $this->assertSame('<div data-ids="1 2"></div>', (string) $div);
+    }
+
     public function testRemovingAttributes(): void
     {
         $tag = $this->first('<div id="i" name="n" class="c" style="a:b" data-x="1" aria-y="2" title="t" hidden>d</div>');

@@ -31,7 +31,7 @@ trait AccessesAttributes
         }
 
         foreach ($this->parameters as $name => $value) {
-            $value = is_array($value) ? implode(' ', $value) : (string) $value;
+            $value = $this->joinValue($value);
             $attributes[$name] = $name === 'style' ? $this->mergeStyle($value) : $value;
         }
 
@@ -41,7 +41,7 @@ trait AccessesAttributes
 
         foreach (['data' => $this->parametersData, 'aria' => $this->parametersAria] as $prefix => $values) {
             foreach ($values as $name => $value) {
-                $attributes["{$prefix}-{$name}"] = (string) $value;
+                $attributes["{$prefix}-{$name}"] = $this->joinValue($value);
             }
         }
 
@@ -100,6 +100,11 @@ trait AccessesAttributes
         $this->classList = array_values(array_diff($this->classList, $removed));
 
         return $this;
+    }
+
+    private function joinValue(mixed $value): string
+    {
+        return is_array($value) ? implode(' ', $value) : (string) $value;
     }
 
     private function compileStyleDeclarations(): string
