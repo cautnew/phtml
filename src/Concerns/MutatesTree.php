@@ -164,16 +164,24 @@ trait MutatesTree
             }
 
             // What surrounds a child is part of the content too.
-            if (
-                $item instanceof TAG
-                && (self::swapIn($item->appendBeforeList, $node, $replacement)
-                    || self::swapIn($item->appendAfterList, $node, $replacement))
-            ) {
+            if ($item instanceof TAG && $item->swapAround($node, $replacement)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Replace the first occurrence of a tag in what was added to this one with
+     * appendBefore() and appendAfter().
+     *
+     * @param list<TAG|string> $replacement
+     */
+    private function swapAround(TAG $node, array $replacement): bool
+    {
+        return self::swapIn($this->appendBeforeList, $node, $replacement)
+            || self::swapIn($this->appendAfterList, $node, $replacement);
     }
 
     /**
@@ -205,7 +213,7 @@ trait MutatesTree
         $this->assertAllowsContent();
 
         foreach (self::expandContent($content) as $node) {
-            for ($ancestor = $this; $ancestor !== null; $ancestor = $ancestor->parent) {
+            for ($ancestor = $this; $ancestor !== null; $ancestor = $ancestor->getParent()) {
                 if ($ancestor === $node) {
                     throw new LogicException('A tag cannot be inserted into itself.');
                 }
@@ -251,7 +259,7 @@ trait MutatesTree
     {
         foreach ($content as $item) {
             if ($item instanceof FRAGMENT) {
-                yield from $item->appendList;
+                yield from $item->getAppendList();
             } elseif ($item instanceof ArrayTAG) {
                 yield from self::expandContent($item);
             } else {

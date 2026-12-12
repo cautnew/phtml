@@ -96,9 +96,9 @@ trait NavigatesTree
                 continue;
             }
 
-            array_push($nodes, ...self::flatten($node->appendBeforeList));
+            array_push($nodes, ...self::flatten($node->getAppendBeforeList()));
             $nodes[] = $node;
-            array_push($nodes, ...self::flatten($node->appendAfterList));
+            array_push($nodes, ...self::flatten($node->getAppendAfterList()));
         }
 
         return $nodes;
