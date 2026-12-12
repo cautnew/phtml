@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e44b805aa0c276f0c9821c7e36d5ffbb",
+    "content-hash": "035c0504c54c893aa189978d89a00cd6",
     "packages": [
         {
             "name": "cautnew/pcss",
@@ -2338,7 +2338,10 @@
     },
     "prefer-stable": false,
     "prefer-lowest": false,
-    "platform": {},
+    "platform": {
+        "php": ">=8.4",
+        "ext-dom": "*"
+    },
     "platform-dev": {},
     "plugin-api-version": "2.9.0"
 }
