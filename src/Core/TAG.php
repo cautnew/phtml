@@ -19,7 +19,7 @@ use CN\PHTML\HTMLRenderer;
 class TAG
 {
     /** Tag this one was appended to. */
-    private TAG $parent;
+    private ?TAG $parent = null;
 
     private ?string $compileName = null;
 
@@ -153,7 +153,7 @@ class TAG
      */
     public function __clone()
     {
-        unset($this->parent);
+        $this->parent = null;
     }
 
     /**
@@ -209,7 +209,7 @@ class TAG
      */
     public function getParent(): ?TAG
     {
-        return $this->parent ?? null;
+        return $this->parent;
     }
 
     /**
@@ -218,6 +218,14 @@ class TAG
     public function setParent(?TAG $parent): self
     {
         $this->parent = $parent;
+
+        // Content added by appendBefore()/appendAfter() is a sibling of this tag, so it shares the parent.
+        foreach ([...$this->appendBeforeList, ...$this->appendAfterList] as $sibling) {
+            if ($sibling instanceof TAG && $sibling->getParent() !== $parent) {
+                $sibling->setParent($parent);
+            }
+        }
+
         return $this;
     }
 
@@ -300,14 +308,11 @@ class TAG
     }
 
     /**
-     * Add content rendered immediately before the opening tag (outside the tag).
+     * Add content rendered immediately before the opening tag (outside the tag),
+     * so void tags accept it too.
      */
     public function appendBefore(TAG|ArrayTAG|string|null $content): self
     {
-        if (!$this->isAllowContent()) {
-            throw new ContentNotAllowedException($this->tagType);
-        }
-
         if ($content instanceof ArrayTAG) {
             return $this->setAppendBeforeList($content);
         } else if ($content === null || $content === '') {

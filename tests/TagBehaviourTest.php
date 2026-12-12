@@ -268,4 +268,45 @@ class TagBehaviourTest extends TestCase
         $this->assertSame('<div aria-label="2"></div>', (string) TAG::div()->setAttribute('aria-label', '1')->aria('label', '2'));
         $this->assertSame('<div aria-label="2"></div>', (string) TAG::div()->aria('label', '1')->setAttribute('aria-label', '2'));
     }
+
+    public function testTagsCanBeAddedAroundATagWithoutParent(): void
+    {
+        $div = TAG::div()->appendBefore(TAG::hr())->appendAfter(TAG::br());
+
+        $this->assertSame('<hr /><div></div><br />', (string) $div);
+    }
+
+    public function testParentCanBeUnset(): void
+    {
+        $span = TAG::span();
+        TAG::div()->append($span);
+
+        $span->setParent(null);
+
+        $this->assertNull($span->getParent());
+    }
+
+    public function testContentAroundATagSharesItsCurrentParent(): void
+    {
+        $before = TAG::hr();
+        $after = TAG::br();
+        $host = TAG::div();
+        $host->appendBefore($before);
+
+        $section = TAG::section()->append($host);
+        $host->appendAfter($after);
+
+        $this->assertSame($section, $before->getParent());
+        $this->assertSame($section, $after->getParent());
+
+        $main = TAG::main()->append($host);
+
+        $this->assertSame($main, $before->getParent());
+        $this->assertSame($main, $after->getParent());
+    }
+
+    public function testContentAroundAVoidTagIsAllowed(): void
+    {
+        $this->assertSame('a<br />b', (string) TAG::br()->appendBefore('a')->appendAfter('b'));
+    }
 }
