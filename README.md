@@ -188,7 +188,7 @@ echo $page;
 
 ## Reading and changing HTML
 
-`HTMLParser` converts an HTML string into PHTML objects:
+`HTMLParser` converts an HTML string into PHTML objects (ready-to-run scripts are listed in [Running the examples](#running-the-examples)):
 
 ```php
 use CN\PHTML\Core\TAG;
@@ -327,6 +327,39 @@ Every class has a static factory on `TAG` named after the tag (`TAG::pre()`, `TA
 | `appendBefore($content)` / `appendAfter($content)` | Adds content outside the tag. |
 | `clearAppend()` | Removes the inner content. |
 | `render()` / `echo $tag` | Returns the HTML string. |
+
+## Running the examples
+
+The scripts in `src/Examples` print their result to the terminal. Clone the repository, install the dependencies and run any of them with PHP:
+
+```bash
+composer install
+php src/Examples/Html/01_ParseAndRender.php
+```
+
+To run every HTML example, one after the other:
+
+```bash
+for example in src/Examples/Html/[0-9]*.php; do
+    echo "== $example"
+    php "$example"
+done
+```
+
+| Script in `src/Examples/Html` | What it shows |
+|-------------------------------|---------------|
+| `01_ParseAndRender.php` | Parsing a fragment and a complete document, and rendering them back. |
+| `02_SelectElements.php` | `find()` and `findOne()` with CSS selectors, including no match and an invalid selector. |
+| `03_WalkTheTree.php` | `children()`, `childNodes()`, `text()` and `getParent()`. |
+| `04_ExtractData.php` | Reading the rows of a table into a PHP array. |
+| `05_ChangeAttributes.php` | Attributes, classes, `data-*`, `aria-*`, styles and boolean attributes. |
+| `06_ChangeTextAndContent.php` | `setText()`, `prepend()`, `append()` and escaping user input. |
+| `07_MoveAndRemove.php` | Moving, inserting, wrapping and removing elements. |
+| `08_FillAForm.php` | Filling inputs, a checkbox, a select and a textarea. |
+| `09_RepeatATemplate.php` | Building a list by cloning the content of a `<template>`. |
+| `10_CustomElements.php` | A custom element with its own class (`ProductCard.php`) and methods. |
+
+`src/Examples/ListExamples.php` (list tags) and `src/Examples/TestHTML5.php` (page template) run the same way.
 
 ## Tests
 
