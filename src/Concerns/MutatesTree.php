@@ -61,7 +61,7 @@ trait MutatesTree
      * Insert content right before this tag. If the tag is part of the content, the
      * given order is kept.
      *
-     * @throws LogicException If this tag is not inside another one.
+     * @throws LogicException If this tag is not inside another one, or the content holds it.
      */
     public function before(TAG|ArrayTAG|string|null ...$content): self
     {
@@ -72,7 +72,7 @@ trait MutatesTree
      * Insert content right after this tag. If the tag is part of the content, the
      * given order is kept.
      *
-     * @throws LogicException If this tag is not inside another one.
+     * @throws LogicException If this tag is not inside another one, or the content holds it.
      */
     public function after(TAG|ArrayTAG|string|null ...$content): self
     {
@@ -83,7 +83,7 @@ trait MutatesTree
      * Put the content where this tag is, taking the tag out unless it is part of
      * the content.
      *
-     * @throws LogicException If this tag is not inside another one.
+     * @throws LogicException If this tag is not inside another one, or the content holds it.
      */
     public function replaceWith(TAG|ArrayTAG|string|null ...$content): self
     {
@@ -116,12 +116,15 @@ trait MutatesTree
         $placeholder = new TAG();
         $parent = $this->parent;
         $parent?->assertCanHold($content);
+        $this->assertNotHeldBy($content);
 
-        if (!$parent?->swap($this, [$placeholder])) {
+        // This tag stays until the nodes are taken, so that what was added to it can be taken too.
+        if (!$parent?->swap($this, [$placeholder, $this])) {
             throw new LogicException('Only a tag inside another one can have siblings.');
         }
 
         $nodes = $arrange(self::takeNodes($content));
+        $parent->swap($this, []);
         $parent->swap($placeholder, $nodes);
         $parent->adopt($nodes);
 
@@ -211,14 +214,41 @@ trait MutatesTree
     private function assertCanHold(array $content): void
     {
         $this->assertAllowsContent();
+        $this->assertNotHeldBy($content);
 
         foreach (self::expandContent($content) as $node) {
-            for ($ancestor = $this; $ancestor !== null; $ancestor = $ancestor->getParent()) {
-                if ($ancestor === $node) {
-                    throw new LogicException('A tag cannot be inserted into itself.');
-                }
+            if ($node === $this) {
+                throw new LogicException('A tag cannot be inserted into itself.');
             }
         }
+    }
+
+    /**
+     * Refuse content that has this tag inside it or added around it: moving that
+     * content would take this tag along.
+     *
+     * @param array<TAG|ArrayTAG|string|null> $content
+     * @throws LogicException
+     */
+    private function assertNotHeldBy(array $content): void
+    {
+        foreach (self::expandContent($content) as $node) {
+            if ($node instanceof TAG && $node->holds($this)) {
+                throw new LogicException('A tag cannot be moved into or next to a tag that holds it.');
+            }
+        }
+    }
+
+    /** Whether a tag is inside this one or added around it, at any depth. */
+    private function holds(TAG $tag): bool
+    {
+        foreach ([...$this->appendBeforeList, ...$this->appendList, ...$this->appendAfterList] as $node) {
+            if ($node === $tag || ($node instanceof TAG && $node->holds($tag))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

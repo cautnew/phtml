@@ -338,6 +338,53 @@ class TreeNavigationTest extends TestCase
         $this->assertNull($br->getParent());
     }
 
+    public function testContentAroundATagCanBeMovedOutOfIt(): void
+    {
+        $span = TAG::span(html: 's');
+        $hr = TAG::hr();
+        $br = TAG::br();
+        $p = TAG::p();
+        $div = TAG::div()->append($p);
+
+        $p->appendBefore($span)->before($span);
+        $this->assertSame('<div><span>s</span><p></p></div>', (string) $div);
+
+        $p->appendBefore($hr)->after($hr);
+        $this->assertSame('<div><span>s</span><p></p><hr /></div>', (string) $div);
+
+        $p->appendAfter($br)->replaceWith($br);
+        $this->assertSame('<div><span>s</span><br /><hr /></div>', (string) $div);
+        $this->assertSame('<p></p>', (string) $p);
+        $this->assertSame($div, $br->getParent());
+    }
+
+    public static function moveProvider(): iterable
+    {
+        yield 'before' => ['before'];
+        yield 'after' => ['after'];
+        yield 'replace with' => ['replaceWith'];
+        yield 'prepend' => ['prepend'];
+    }
+
+    #[DataProvider('moveProvider')]
+    public function testContentAroundATagCannotTakeThatTagAlong(string $method): void
+    {
+        $span = TAG::span();
+        $around = TAG::b()->append($span);
+        $p = TAG::p();
+        $div = TAG::div()->append($p);
+        $p->appendBefore($around);
+
+        foreach ([$around, $span] as $tag) {
+            try {
+                $tag->$method($p);
+                $this->fail('Expected a LogicException.');
+            } catch (LogicException) {
+                $this->assertSame('<div><b><span></span></b><p></p></div>', (string) $div);
+            }
+        }
+    }
+
     public function testSiblingsCannotBeAddedWithoutAParent(): void
     {
         $this->expectException(LogicException::class);
