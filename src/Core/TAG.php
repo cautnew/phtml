@@ -37,6 +37,9 @@ class TAG
     private array $appendBeforeList = [];
     private array $styleAttributes = [];
 
+    /** Attributes whose empty value carries meaning (alt="" marks a decorative image). */
+    private const KEEPS_EMPTY_VALUE = ['alt', 'value'];
+
     /** Generic attributes considered valid for this library. */
     protected array $permAttr = [
         'id',
@@ -229,7 +232,7 @@ class TAG
 
         if ($content instanceof ArrayTAG) {
             return $this->setAppendList($content);
-        } else if (empty($content)) {
+        } else if ($content === null || $content === '') {
             return $this;
         }
 
@@ -281,7 +284,7 @@ class TAG
 
         if ($content instanceof ArrayTAG) {
             return $this->setAppendBeforeList($content);
-        } else if (empty($content)) {
+        } else if ($content === null || $content === '') {
             return $this;
         }
 
@@ -325,7 +328,7 @@ class TAG
     {
         if ($content instanceof ArrayTAG) {
             return $this->setAppendAfterList($content);
-        } else if (empty($content)) {
+        } else if ($content === null || $content === '') {
             return $this;
         }
 
@@ -436,7 +439,8 @@ class TAG
      *
      * Special names: id, name, class, html/append (inner content), appendBefore,
      * appendAfter, data, aria and params (arrays). Boolean attributes (required,
-     * disabled, checked...) take true/false. Empty values are ignored.
+     * disabled, checked...) take true/false. Empty values (null, false, '') are
+     * ignored, except for alt="" and value="", which are kept.
      *
      * @throws ParametersNotAllowedException If the tag forbids attributes.
      */
@@ -487,13 +491,25 @@ class TAG
             return $this;
         }
 
-        if (empty($value)) {
+        if ($this->isBlankValue($parameter, $value)) {
             return $this;
         }
 
         $this->parameters[$parameter] = $value;
 
         return $this;
+    }
+
+    /**
+     * Whether a value means "attribute not provided". Zero is a real value.
+     */
+    private function isBlankValue(string $parameter, mixed $value): bool
+    {
+        if ($value === '') {
+            return !in_array($parameter, self::KEEPS_EMPTY_VALUE, true);
+        }
+
+        return $value === null || $value === false || $value === [];
     }
 
     /**
@@ -617,7 +633,7 @@ class TAG
             return $this->addClass($class);
         }
 
-        if (in_array($class, $this->classList) || empty($class)) {
+        if ($class === null || $class === false || $class === '' || in_array($class, $this->classList)) {
             return $this;
         }
 
@@ -1855,11 +1871,11 @@ class TAG
      * Create a <param> tag.
      *
      * @param string $name Parameter name.
-     * @param string $value Parameter value.
+     * @param ?string $value Parameter value.
      * @param mixed ...$args Extra attributes in "name => value" form.
      * @return PARAM
      */
-    public static function param(string $name = '', string $value = '', mixed ...$args): PARAM
+    public static function param(string $name = '', ?string $value = null, mixed ...$args): PARAM
     {
         return new PARAM($name, $value, ...$args);
     }

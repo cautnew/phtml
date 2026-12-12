@@ -193,7 +193,7 @@ class HTML5 implements TemplateInterface
 
     private function appendPageTitleToHead(): void
     {
-        if (empty($this->pageTitle)) {
+        if ($this->pageTitle === '') {
             return;
         }
 

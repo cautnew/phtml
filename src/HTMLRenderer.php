@@ -58,8 +58,10 @@ class HTMLRenderer
 
     private function renderId(): ?string
     {
-        if (!empty($this->rootTag->getId())) {
-            return $this->renderProp('id', $this->rootTag->getId());
+        $id = $this->rootTag->getId();
+
+        if ($id !== null && $id !== '') {
+            return $this->renderProp('id', $id);
         }
 
         return null;
@@ -67,8 +69,10 @@ class HTMLRenderer
 
     private function renderName(): ?string
     {
-        if (!empty($this->rootTag->getName())) {
-            return $this->renderProp('name', $this->rootTag->getName());
+        $name = $this->rootTag->getName();
+
+        if ($name !== null && $name !== '') {
+            return $this->renderProp('name', $name);
         }
 
         return null;

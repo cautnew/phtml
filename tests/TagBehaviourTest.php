@@ -11,6 +11,7 @@ use CN\PHTML\Core\INPUT_TEXT;
 use CN\PHTML\Core\OPTION;
 use CN\PHTML\Core\TAG;
 use CN\PHTML\Exceptions\ParametersNotAllowedException;
+use CN\PHTML\Templates\HTML5;
 use PHPUnit\Framework\TestCase;
 
 class TagBehaviourTest extends TestCase
@@ -148,5 +149,39 @@ class TagBehaviourTest extends TestCase
             '<form action="/save" method="post"><label for="n">Name</label><input id="n" name="n" type="text" /></form>',
             (string) $form
         );
+    }
+
+    public function testZeroIsARealValue(): void
+    {
+        $this->assertSame('<td>0</td>', (string) TAG::td(html: '0'));
+        $this->assertSame('<div class="0" id="0" tabindex="0">0</div>', (string) TAG::div('0', '0', '0', tabindex: 0));
+        $this->assertSame(
+            '<input name="0" type="number" value="0" min="0" />',
+            (string) TAG::input(name: '0', value: '0', type: 'number', min: 0)
+        );
+        $this->assertSame('0<p></p>0', (string) TAG::p()->appendBefore('0')->appendAfter('0'));
+    }
+
+    public function testZeroPageTitleIsRendered(): void
+    {
+        $page = (new HTML5())->setPageTitle('0');
+
+        $this->assertStringContainsString('<title>0</title>', (string) $page);
+    }
+
+    public function testEmptyAltAndValueAreKept(): void
+    {
+        $this->assertSame('<img src="/a.png" alt="" />', (string) TAG::img('/a.png', ''));
+        $this->assertSame('<option value="">Select</option>', (string) TAG::option('', 'Select'));
+        $this->assertSame('<img alt="" />', (string) TAG::img()->setAttribute('alt', ''));
+        $this->assertSame('<param name="a" value="" />', (string) TAG::param('a', ''));
+    }
+
+    public function testOtherEmptyValuesAreStillIgnored(): void
+    {
+        $this->assertSame('<a>x</a>', (string) TAG::a('', 'x', title: false));
+        $this->assertSame('<script>run()</script>', (string) TAG::script('', code: 'run()'));
+        $this->assertSame('<meta charset="utf-8" />', (string) TAG::meta(charset: 'utf-8'));
+        $this->assertSame('<param name="movie" />', (string) TAG::param('movie'));
     }
 }
