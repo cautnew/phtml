@@ -60,19 +60,45 @@ class TAG
         'method',
         'action'
     ];
-    /** Attributes rendered without a value (e.g. "required"). */
+    /**
+     * Boolean attributes of the HTML Living Standard, rendered without a value.
+     * "hidden" is not one of them, see setHidden().
+     *
+     * @see https://html.spec.whatwg.org/multipage/indices.html#attributes-3
+     */
     protected array $permBooleanAttr = [
+        'allowfullscreen',
+        'alpha',
+        'async',
+        'autofocus',
+        'autoplay',
         'checked',
+        'controls',
+        'customelementregistry',
+        'default',
+        'defer',
         'disabled',
+        'formnovalidate',
+        'headingreset',
+        'inert',
+        'ismap',
+        'itemscope',
+        'loop',
         'multiple',
+        'muted',
+        'nomodule',
+        'novalidate',
+        'open',
+        'playsinline',
         'readonly',
         'required',
+        'reversed',
         'selected',
-        'open',
-        'switch',
-        'autoplay',
-        'muted',
-        'playsinline'
+        'shadowrootclonable',
+        'shadowrootcustomelementregistry',
+        'shadowrootdelegatesfocus',
+        'shadowrootserializable',
+        'switch'
     ];
     /** CSS properties accepted by setStyleParameter(). */
     protected array $permStyleAttr = [
@@ -439,8 +465,10 @@ class TAG
      *
      * Special names: id, name, class, html/append (inner content), appendBefore,
      * appendAfter, data, aria and params (arrays). Boolean attributes (required,
-     * disabled, checked...) take true/false. Empty values (null, false, '') are
-     * ignored, except for alt="" and value="", which are kept.
+     * disabled, checked, defer, controls...) are on for any truthy value and off
+     * otherwise. "hidden" also accepts a keyword such as "until-found". Empty
+     * values (null, false, '') are ignored, except for alt="" and value="",
+     * which are kept.
      *
      * @throws ParametersNotAllowedException If the tag forbids attributes.
      */
@@ -486,8 +514,12 @@ class TAG
                 }
         }
 
-        if (in_array($parameter, $this->permBooleanAttr)) {
-            $this->parametersBoolean[$parameter] = $value;
+        if ($parameter === 'hidden') {
+            return $this->setHidden($value);
+        }
+
+        if (in_array($parameter, $this->permBooleanAttr, true)) {
+            $this->parametersBoolean[$parameter] = (bool) $value;
             return $this;
         }
 
@@ -496,6 +528,34 @@ class TAG
         }
 
         $this->parameters[$parameter] = $value;
+
+        return $this;
+    }
+
+    /**
+     * "hidden" is enumerated ("hidden", "until-found" or empty), not boolean:
+     * true renders the bare attribute, a keyword is kept as written and a falsy
+     * value removes it.
+     *
+     * @see https://html.spec.whatwg.org/multipage/interaction.html#the-hidden-attribute
+     */
+    private function setHidden(mixed $value): self
+    {
+        if ($value === null || $value === '') {
+            return $this;
+        }
+
+        unset($this->parameters['hidden'], $this->parametersBoolean['hidden']);
+
+        if (!$value) {
+            return $this;
+        }
+
+        if ($value === true || $value === 1 || $value === '1') {
+            $this->parametersBoolean['hidden'] = true;
+        } else {
+            $this->parameters['hidden'] = $value;
+        }
 
         return $this;
     }

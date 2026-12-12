@@ -12,6 +12,7 @@ use CN\PHTML\Core\OPTION;
 use CN\PHTML\Core\TAG;
 use CN\PHTML\Exceptions\ParametersNotAllowedException;
 use CN\PHTML\Templates\HTML5;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class TagBehaviourTest extends TestCase
@@ -183,5 +184,56 @@ class TagBehaviourTest extends TestCase
         $this->assertSame('<script>run()</script>', (string) TAG::script('', code: 'run()'));
         $this->assertSame('<meta charset="utf-8" />', (string) TAG::meta(charset: 'utf-8'));
         $this->assertSame('<param name="movie" />', (string) TAG::param('movie'));
+    }
+
+    /**
+     * Every "Boolean attribute" of the HTML Living Standard.
+     *
+     * @see https://html.spec.whatwg.org/multipage/indices.html#attributes-3
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function booleanAttributeProvider(): iterable
+    {
+        $names = 'allowfullscreen alpha async autofocus autoplay checked controls customelementregistry default '
+            . 'defer disabled formnovalidate headingreset inert ismap itemscope loop multiple muted nomodule '
+            . 'novalidate open playsinline readonly required reversed selected shadowrootclonable '
+            . 'shadowrootcustomelementregistry shadowrootdelegatesfocus shadowrootserializable switch';
+
+        foreach (explode(' ', $names) as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    #[DataProvider('booleanAttributeProvider')]
+    public function testBooleanAttributesAreRenderedWithoutAValue(string $name): void
+    {
+        $this->assertSame("<div {$name}></div>", (string) TAG::div()->setAttribute($name, true));
+    }
+
+    public function testAnyTruthyValueTurnsABooleanAttributeOn(): void
+    {
+        $this->assertSame('<script defer></script>', (string) TAG::script(defer: 'defer'));
+        $this->assertSame('<script async></script>', (string) TAG::script(async: 1));
+        $this->assertSame('<input type="text" disabled />', (string) TAG::input()->setAttribute('disabled', 'disabled'));
+    }
+
+    public function testFalsyValuesTurnABooleanAttributeOff(): void
+    {
+        foreach ([false, null, 0, '0', ''] as $value) {
+            $input = TAG::input()->setAttribute('disabled', true)->setAttribute('disabled', $value);
+
+            $this->assertSame('<input type="text" />', (string) $input, var_export($value, true));
+        }
+    }
+
+    public function testHiddenIsEnumeratedRatherThanBoolean(): void
+    {
+        $this->assertSame('<div hidden></div>', (string) TAG::div(hidden: true));
+        $this->assertSame('<div hidden="until-found"></div>', (string) TAG::div(hidden: 'until-found'));
+        $this->assertSame('<div hidden></div>', (string) TAG::div(hidden: 'until-found')->setAttribute('hidden', true));
+        $this->assertSame('<div></div>', (string) TAG::div(hidden: true)->setAttribute('hidden', false));
+        $this->assertSame('<div></div>', (string) TAG::div(hidden: 0));
+        $this->assertSame('<div></div>', (string) TAG::div(hidden: '0'));
     }
 }
