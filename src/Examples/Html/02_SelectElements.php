@@ -26,7 +26,7 @@ $page = (new HTMLParser())->parse(<<<'HTML'
 echo 'Active page: ', $page->findOne('#main-nav li.active > a')->text(), PHP_EOL;
 
 // find() returns every match.
-foreach ($page->find('a[href^="https://"], a[href^="mailto:"]') as $link) {
+foreach ($page->find('a[href^="https://"],a[href^="mailto:"]') as $link) {
     echo 'Leaves the site: ', $link->getAttribute('href'), PHP_EOL;
 }
 
@@ -38,8 +38,12 @@ foreach ($page->find('ul.menu li:not(.active) a') as $link) {
 echo 'Links in the footer: ', count($page->findOne('footer')->find('a')), PHP_EOL;
 
 // When nothing matches, find() returns [] and findOne() returns null.
-echo 'Tables: ', count($page->find('table')), PHP_EOL;
-echo 'First table: ', $page->findOne('table')?->text() ?? 'none', PHP_EOL;
+$tables = $page->find('table') ?? [];
+$tableCount = count($tables);
+echo 'Tables: ', $tableCount, PHP_EOL;
+if ($tableCount > 0) {
+    echo 'First table: ', $tables[0]->text() ?? 'none', PHP_EOL;
+}
 
 // A selector that is not valid CSS is reported.
 try {

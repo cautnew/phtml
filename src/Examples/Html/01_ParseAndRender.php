@@ -35,5 +35,8 @@ $document = $parser->parse(<<<'HTML'
 
 $document->findOne('title')->setText('New title');
 $document->findOne('head')->append(TAG::meta('description', 'Edited with PHTML'));
+$body = $document->find('body')[0];
+$body->append(TAG::p()->setText('A new paragraph at the end of the body.'));
+$body->append($fragment);
 
 echo $document, PHP_EOL;
