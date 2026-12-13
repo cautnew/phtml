@@ -2,7 +2,9 @@
 
 namespace CN\PHTML;
 
+use CN\PHTML\Core\PRE;
 use CN\PHTML\Core\TAG;
+use CN\PHTML\Core\TEXTAREA;
 
 class HTMLRenderer
 {
@@ -13,6 +15,10 @@ class HTMLRenderer
 
     private function renderProp(string $prop, string $value): string
     {
+        if ($this->rootTag->isParsed()) {
+            $value = Escaper::attribute($value);
+        }
+
         return " {$prop}=\"{$value}\"";
     }
 
@@ -35,101 +41,15 @@ class HTMLRenderer
 
     protected function renderTagAttributes(): string
     {
-        $html = $this->renderClasslist();
-        $html .= $this->renderId();
-        $html .= $this->renderName();
-        $html .= $this->renderParameters();
-        $html .= $this->renderStyleAttributes();
-        $html .= $this->renderDataParameters();
-        $html .= $this->renderAriaParameters();
-        $html .= $this->renderBooleanParameters();
+        $booleans = $this->rootTag->getBooleanAttributes();
+        $html = '';
+
+        foreach ($this->rootTag->getAttributes() as $name => $value) {
+            // Boolean attributes are written without a value.
+            $html .= ($booleans[$name] ?? false) === true ? " {$name}" : $this->renderProp($name, $value);
+        }
 
         return $html;
-    }
-    
-    private function renderClasslist(): ?string
-    {
-        if (!empty($this->rootTag->getClassList())) {
-            return $this->renderProp('class', join(' ', $this->rootTag->getClassList()));
-        }
-
-        return null;
-    }
-
-    private function renderId(): ?string
-    {
-        if (!empty($this->rootTag->getId())) {
-            return $this->renderProp('id', $this->rootTag->getId());
-        }
-
-        return null;
-    }
-
-    private function renderName(): ?string
-    {
-        if (!empty($this->rootTag->getName())) {
-            return $this->renderProp('name', $this->rootTag->getName());
-        }
-
-        return null;
-    }
-
-    private function renderParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getParameters() as $parameter => $value) {
-            if (is_array($value)) {
-                $value = join(' ', $value);
-            }
-
-            $html .= $this->renderProp($parameter, $value);
-        }
-
-        return ($html !== "") ? $html : null;
-    }
-
-    private function renderStyleAttributes(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getStyleAttributes() as $parameter => $value) {
-            $html .= "{$parameter}: {$value};";
-        }
-
-        return ($html !== "") ? $this->renderProp('style', $html) : null;
-    }
-
-    private function renderDataParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getDataAttributes() as $parameter => $value) {
-            $html .= $this->renderProp("data-{$parameter}", $value);
-        }
-
-        return ($html !== "") ? $html : null;
-    }
-
-    private function renderAriaParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getAriaAttributes() as $parameter => $value) {
-            $html .= $this->renderProp("aria-{$parameter}", $value);
-        }
-
-        return ($html !== "") ? $html : null;
-    }
-
-    private function renderBooleanParameters(): ?string
-    {
-        $html = "";
-        foreach ($this->rootTag->getBooleanAttributes() as $parameter => $value) {
-            if ($value !== true) {
-                continue;
-            }
-
-            $html .= " {$parameter}";
-        }
-
-        return ($html !== "") ? $html : null;
     }
 
     protected function renderAppendBeforeList(): string
@@ -166,14 +86,27 @@ class HTMLRenderer
         return $html;
     }
 
+    /**
+     * The HTML parser ignores a line break right after <pre> and <textarea>, so
+     * parsed content that starts with one needs it doubled. SVG and MathML
+     * elements with those names are plain TAG objects and are not affected.
+     */
+    private function needsExtraLineBreak(string $content): bool
+    {
+        return $this->rootTag->isParsed()
+            && str_starts_with($content, "\n")
+            && ($this->rootTag instanceof PRE || $this->rootTag instanceof TEXTAREA);
+    }
+
     public function compile(): string
     {
         $html = $this->renderStartTag();
         $html .= $this->renderTagAttributes();
 
         if ($this->rootTag->isAllowContent()) {
+            $content = $this->renderAppendList();
             $html .= ">";
-            $html .= $this->renderAppendList();
+            $html .= $this->needsExtraLineBreak($content) ? "\n{$content}" : $content;
         }
 
         $html .= $this->renderCloseTag();

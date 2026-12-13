@@ -10,9 +10,12 @@ It's possible to write HTML as a string, _but why?_
 - Fluent API: classes, `id`, `data-*`, `aria-*`, boolean attributes, inline styles and nested content.
 - Void tags (`br`, `hr`, `img`, `input`, `meta`, `link`, `source`, ...) extend `NONCONTENTTAG`: they render self-closed and throw if you try to add content.
 - Content can be a string, another tag or an `ArrayTAG` list.
+- `HTMLParser` turns existing HTML back into objects, which can be searched with CSS selectors and changed like the DOM.
 - Optional Bootstrap (`BS`), Font Awesome (`FA`) and Tailwind (`TW`) helpers.
 
 ## Installation
+
+Requires PHP 8.4 or newer with the `dom` extension.
 
 ```bash
 composer require cautnew/phtml
@@ -183,6 +186,75 @@ $page->appendToBody(TAG::h1(html: 'Welcome'));
 echo $page;
 ```
 
+## Reading and changing HTML
+
+`HTMLParser` converts an HTML string into PHTML objects (ready-to-run scripts are listed in [Running the examples](#running-the-examples)):
+
+```php
+use CN\PHTML\Core\TAG;
+use CN\PHTML\HTMLParser;
+
+$page = (new HTMLParser())->parse('<ul class="menu"><li><a href="/">Home</a></li></ul>');
+
+$page->findOne('a')->setAttribute('href', '/start?from=menu&lang=en')->setText('Start');
+$page->findOne('ul.menu')->append(TAG::li()->append(TAG::a('/about', 'About')));
+
+echo $page;
+// <ul class="menu"><li><a href="/start?from=menu&amp;lang=en">Start</a></li><li><a href="/about">About</a></li></ul>
+```
+
+`parse()` accepts a fragment or a complete document (starting with `<!DOCTYPE` or `<html>`) encoded in UTF-8, and returns a `FRAGMENT`: a list of nodes without a tag of its own. Each element becomes an object of its class (`DIV`, `INPUT`...); unknown, SVG and MathML elements become a plain `TAG`. Text, comments and the doctype become strings.
+
+To use your own classes, give them to the factory (their constructors are not called):
+
+```php
+use CN\PHTML\Core\TAG;
+use CN\PHTML\HTMLParser;
+use CN\PHTML\Parser\ElementFactory;
+
+class UserCard extends TAG {}
+
+$parser = new HTMLParser(new ElementFactory(['user-card' => UserCard::class]));
+```
+
+### Navigating
+
+These work on parsed tags and on tags built by hand:
+
+| Method | Description |
+|--------|-------------|
+| `find($selector)` / `findOne($selector)` | Descendant tags matching a CSS selector. |
+| `children()` / `childNodes()` | Child tags, or child tags and strings. |
+| `getParent()` | The tag that holds this one. |
+| `text()` | The text of the content, without markup. |
+| `getAttribute($name)` / `getAttributes()` / `hasAttribute($name)` | Read attributes. |
+| `hasClass($class)` | Whether the tag has a CSS class. |
+
+### Changing
+
+| Method | Description |
+|--------|-------------|
+| `setText($text)` | Replaces the content with plain text, escaping it. |
+| `prepend(...$content)` | Inserts content before the first child. |
+| `before(...$content)` / `after(...$content)` | Inserts content next to the tag, inside its parent. |
+| `replaceWith(...$content)` / `remove()` | Replaces or removes the tag. |
+| `removeAttribute($name)` / `removeClass($class)` | Remove attributes and classes. |
+
+As in the DOM, `prepend()`, `before()`, `after()` and `replaceWith()` move the tags they are given. Two things differ:
+
+- `append()` leaves the tag where it was too. To move it, use `$list->append($item->remove())`.
+- Strings are HTML, not text: use `setText()`, or `CN\PHTML\Escaper::text()`, for user input.
+
+To wrap a tag, put the wrapper in its place first: `$p->replaceWith($div); $div->append($p);`.
+
+### What to expect
+
+- The HTML is read as a browser reads it (HTML5), so the output is equivalent to the source but not identical: missing tags such as `<tbody>` are added, names are lowercased, attributes are reordered and entities are rewritten.
+- Attribute values of parsed tags are plain text (`&`, not `&amp;`) and are escaped when rendered.
+- The parser is **not a sanitizer**: scripts and event attributes are kept.
+- `find()` searches tag objects only, not the HTML inside strings. A selector cannot refer to ancestors of the tag you call it on, `:scope` is not supported and, unlike in the DOM, the content of `<template>` is searched.
+- Limit the size of untrusted input: extremely deep nesting exhausts the PHP stack.
+
 ## List tags (tags built from a list of children)
 
 For every tag that has required children in the HTML content model there is a `*_LIST` class in `CN\PHTML\Lists`. It works like the plain tag, but its first argument is a list (array or `ArrayTAG`) of children. Only the allowed child types are accepted; anything else throws an `InvalidArgumentException`. Every other argument is forwarded to the plain tag (`class`, `id`, `html`, extra attributes...).
@@ -240,13 +312,13 @@ More helpers: `addItem($child)` and `setItems($list)` add children later; `UL_LI
 
 Every class has a static factory on `TAG` named after the tag (`TAG::pre()`, `TAG::dialog()`...). Names that would clash with existing methods are prefixed: `TAG::tagTitle()`, `TAG::tagData()`, `TAG::tagCol()`, `TAG::tagObject()`; and `<var>` is `TAG::variable()`.
 
-> Attribute values are written as given and are **not** escaped. Escape user input with `htmlspecialchars()` before passing it to a tag.
+> Tags built by hand write attribute values as given: they are **not** escaped, so escape user input with `htmlspecialchars()` before passing it to them. Tags created by `HTMLParser` escape their attribute values themselves. Content strings are always written as HTML.
 
 ## Methods
 
 | Method | Description |
 |--------|-------------|
-| `setAttribute($name, $value)` / `attribute()` | Sets an attribute. Boolean attributes (`required`, `disabled`, `checked`...) take `true`/`false`. |
+| `setAttribute($name, $value)` / `attribute()` | Sets an attribute. Boolean attributes (`required`, `disabled`, `checked`, `defer`...) take `true`/`false`; `hidden` also takes `'until-found'`. Empty values are ignored, except for `alt` and `value`. |
 | `addClass($class)` | Adds one or more CSS classes. |
 | `setId($id)` / `id()` and `setName($name)` / `name()` | Set `id` and `name`. |
 | `setStyle($property, $value)` | Sets an inline CSS property from an allowed list. |
@@ -255,6 +327,39 @@ Every class has a static factory on `TAG` named after the tag (`TAG::pre()`, `TA
 | `appendBefore($content)` / `appendAfter($content)` | Adds content outside the tag. |
 | `clearAppend()` | Removes the inner content. |
 | `render()` / `echo $tag` | Returns the HTML string. |
+
+## Running the examples
+
+The scripts in `src/Examples` print their result to the terminal. Clone the repository, install the dependencies and run any of them with PHP:
+
+```bash
+composer install
+php src/Examples/Html/01_ParseAndRender.php
+```
+
+To run every HTML example, one after the other:
+
+```bash
+for example in src/Examples/Html/[0-9]*.php; do
+    echo "== $example"
+    php "$example"
+done
+```
+
+| Script in `src/Examples/Html` | What it shows |
+|-------------------------------|---------------|
+| `01_ParseAndRender.php` | Parsing a fragment and a complete document, and rendering them back. |
+| `02_SelectElements.php` | `find()` and `findOne()` with CSS selectors, including no match and an invalid selector. |
+| `03_WalkTheTree.php` | `children()`, `childNodes()`, `text()` and `getParent()`. |
+| `04_ExtractData.php` | Reading the rows of a table into a PHP array. |
+| `05_ChangeAttributes.php` | Attributes, classes, `data-*`, `aria-*`, styles and boolean attributes. |
+| `06_ChangeTextAndContent.php` | `setText()`, `prepend()`, `append()` and escaping user input. |
+| `07_MoveAndRemove.php` | Moving, inserting, wrapping and removing elements. |
+| `08_FillAForm.php` | Filling inputs, a checkbox, a select and a textarea. |
+| `09_RepeatATemplate.php` | Building a list by cloning the content of a `<template>`. |
+| `10_CustomElements.php` | A custom element with its own class (`ProductCard.php`) and methods. |
+
+`src/Examples/ListExamples.php` (list tags) and `src/Examples/TestHTML5.php` (page template) run the same way.
 
 ## Tests
 

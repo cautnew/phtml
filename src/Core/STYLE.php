@@ -11,6 +11,8 @@ namespace CN\PHTML\Core;
  */
 class STYLE extends TAG
 {
+    protected bool $rawTextContent = true;
+
     /**
      * Create a new STYLE tag.
      *

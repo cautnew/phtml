@@ -5,6 +5,9 @@ namespace CN\PHTML\Core;
 use CN\PHTML\Exceptions\ContentNotAllowedException;
 use CN\PHTML\Exceptions\ParametersNotAllowedException;
 use CN\PHTML\ArrayTAG;
+use CN\PHTML\Concerns\AccessesAttributes;
+use CN\PHTML\Concerns\MutatesTree;
+use CN\PHTML\Concerns\NavigatesTree;
 use CN\PHTML\HTMLRenderer;
 
 /**
@@ -18,8 +21,12 @@ use CN\PHTML\HTMLRenderer;
  */
 class TAG
 {
+    use AccessesAttributes;
+    use MutatesTree;
+    use NavigatesTree;
+
     /** Tag this one was appended to. */
-    private TAG $parent;
+    private ?TAG $parent = null;
 
     private ?string $compileName = null;
 
@@ -36,6 +43,9 @@ class TAG
     private array $appendAfterList = [];
     private array $appendBeforeList = [];
     private array $styleAttributes = [];
+
+    /** Attributes whose empty value carries meaning (alt="" marks a decorative image). */
+    private const KEEPS_EMPTY_VALUE = ['alt', 'value'];
 
     /** Generic attributes considered valid for this library. */
     protected array $permAttr = [
@@ -57,19 +67,45 @@ class TAG
         'method',
         'action'
     ];
-    /** Attributes rendered without a value (e.g. "required"). */
+    /**
+     * Boolean attributes of the HTML Living Standard, rendered without a value.
+     * "hidden" is not one of them, see setHidden().
+     *
+     * @see https://html.spec.whatwg.org/multipage/indices.html#attributes-3
+     */
     protected array $permBooleanAttr = [
+        'allowfullscreen',
+        'alpha',
+        'async',
+        'autofocus',
+        'autoplay',
         'checked',
+        'controls',
+        'customelementregistry',
+        'default',
+        'defer',
         'disabled',
+        'formnovalidate',
+        'headingreset',
+        'inert',
+        'ismap',
+        'itemscope',
+        'loop',
         'multiple',
+        'muted',
+        'nomodule',
+        'novalidate',
+        'open',
+        'playsinline',
         'readonly',
         'required',
+        'reversed',
         'selected',
-        'open',
-        'switch',
-        'autoplay',
-        'muted',
-        'playsinline'
+        'shadowrootclonable',
+        'shadowrootcustomelementregistry',
+        'shadowrootdelegatesfocus',
+        'shadowrootserializable',
+        'switch'
     ];
     /** CSS properties accepted by setStyleParameter(). */
     protected array $permStyleAttr = [
@@ -108,6 +144,10 @@ class TAG
     protected bool $allowParameter = true;
     /** Whether inner content may be appended to this tag. */
     protected bool $allowContent = true;
+    /** Whether the content is raw text (script, style...), never escaped. */
+    protected bool $rawTextContent = false;
+    /** Whether the tag was built from parsed HTML, see markAsParsed(). */
+    private bool $parsed = false;
 
     protected int $level = 0;
 
@@ -120,11 +160,26 @@ class TAG
     }
 
     /**
-     * Detach the clone from its parent so it can be appended elsewhere.
+     * A clone is a detached deep copy: the tags inside it are cloned too, so it
+     * can be changed and appended elsewhere without touching the original.
      */
     public function __clone()
     {
-        unset($this->parent);
+        $this->parent = null;
+        $this->appendBeforeList = $this->cloneContent($this->appendBeforeList);
+        $this->appendList = $this->cloneContent($this->appendList);
+        $this->appendAfterList = $this->cloneContent($this->appendAfterList);
+
+        foreach ($this->appendList as $child) {
+            if ($child instanceof TAG) {
+                $child->setParent($this);
+            }
+        }
+    }
+
+    private function cloneContent(array $content): array
+    {
+        return array_map(fn (mixed $node) => $node instanceof TAG ? clone $node : $node, $content);
     }
 
     /**
@@ -180,7 +235,7 @@ class TAG
      */
     public function getParent(): ?TAG
     {
-        return $this->parent ?? null;
+        return $this->parent;
     }
 
     /**
@@ -189,6 +244,14 @@ class TAG
     public function setParent(?TAG $parent): self
     {
         $this->parent = $parent;
+
+        // Content added by appendBefore()/appendAfter() is a sibling of this tag, so it shares the parent.
+        foreach ([...$this->appendBeforeList, ...$this->appendAfterList] as $sibling) {
+            if ($sibling instanceof TAG && $sibling->getParent() !== $parent) {
+                $sibling->setParent($parent);
+            }
+        }
+
         return $this;
     }
 
@@ -227,25 +290,34 @@ class TAG
             throw new ContentNotAllowedException($this->tagType);
         }
 
-        if ($content instanceof ArrayTAG) {
-            return $this->setAppendList($content);
-        } else if (empty($content)) {
+        if ($content instanceof FRAGMENT) {
+            if ($replace) {
+                $this->clearAppend();
+            }
+
+            foreach ($content->getAppendList() as $node) {
+                // Not $this->append(): TITLE replaces its content on every call.
+                self::append($node);
+            }
+
             return $this;
         }
 
-        $objAppended = null;
-        if ($content instanceof TAG) {
-            $objAppended = $content;
-            $objAppended->setParent($this);
-        } else {
-            $objAppended = $content;
+        if ($content instanceof ArrayTAG) {
+            return $this->setAppendList($content);
+        } else if ($content === null || $content === '') {
+            return $this;
         }
 
         if ($replace) {
-            $this->appendList = [$objAppended];
-        } else {
-            $this->appendList[] = $objAppended;
+            $this->clearAppend();
         }
+
+        if ($content instanceof TAG) {
+            $content->setParent($this);
+        }
+
+        $this->appendList[] = $content;
 
         return $this;
     }
@@ -271,17 +343,22 @@ class TAG
     }
 
     /**
-     * Add content rendered immediately before the opening tag (outside the tag).
+     * Add content rendered immediately before the opening tag (outside the tag),
+     * so void tags accept it too.
      */
     public function appendBefore(TAG|ArrayTAG|string|null $content): self
     {
-        if (!$this->isAllowContent()) {
-            throw new ContentNotAllowedException($this->tagType);
+        if ($content instanceof FRAGMENT) {
+            foreach ($content->getAppendList() as $node) {
+                $this->appendBefore($node);
+            }
+
+            return $this;
         }
 
         if ($content instanceof ArrayTAG) {
             return $this->setAppendBeforeList($content);
-        } else if (empty($content)) {
+        } else if ($content === null || $content === '') {
             return $this;
         }
 
@@ -323,9 +400,17 @@ class TAG
      */
     public function appendAfter(TAG|ArrayTAG|string|null $content): self
     {
+        if ($content instanceof FRAGMENT) {
+            foreach ($content->getAppendList() as $node) {
+                $this->appendAfter($node);
+            }
+
+            return $this;
+        }
+
         if ($content instanceof ArrayTAG) {
             return $this->setAppendAfterList($content);
-        } else if (empty($content)) {
+        } else if ($content === null || $content === '') {
             return $this;
         }
 
@@ -347,6 +432,12 @@ class TAG
      */
     public function clearAppend(): self
     {
+        foreach ($this->appendList as $node) {
+            if ($node instanceof TAG && $node->getParent() === $this) {
+                $node->setParent(null);
+            }
+        }
+
         $this->appendList = [];
 
         return $this;
@@ -375,6 +466,44 @@ class TAG
     public function allowContent(bool $allowContent = true): self
     {
         return $this->setAllowContent($allowContent);
+    }
+
+    /**
+     * Mark the tag as built from parsed HTML. Its attribute values are then plain
+     * text, as in the DOM, escaped when rendered, and any CSS property may be set
+     * with setStyle(). Tags built by hand keep writing values exactly as given.
+     */
+    public function markAsParsed(): self
+    {
+        $this->parsed = true;
+
+        return $this;
+    }
+
+    /**
+     * Whether the tag was built from parsed HTML.
+     */
+    public function isParsed(): bool
+    {
+        return $this->parsed;
+    }
+
+    /**
+     * Whether the content is raw text, as in <script> and <style>.
+     */
+    public function holdsRawText(): bool
+    {
+        return $this->rawTextContent;
+    }
+
+    /**
+     * Declare the content as raw text, never to be escaped.
+     */
+    public function setRawTextContent(bool $rawTextContent = true): self
+    {
+        $this->rawTextContent = $rawTextContent;
+
+        return $this;
     }
 
     /**
@@ -436,7 +565,10 @@ class TAG
      *
      * Special names: id, name, class, html/append (inner content), appendBefore,
      * appendAfter, data, aria and params (arrays). Boolean attributes (required,
-     * disabled, checked...) take true/false. Empty values are ignored.
+     * disabled, checked, defer, controls...) are on for any truthy value and off
+     * otherwise. "hidden" also accepts a keyword such as "until-found". Empty
+     * values (null, false, '') are ignored, except for alt="" and value="",
+     * which are kept.
      *
      * @throws ParametersNotAllowedException If the tag forbids attributes.
      */
@@ -482,16 +614,112 @@ class TAG
                 }
         }
 
-        if (in_array($parameter, $this->permBooleanAttr)) {
-            $this->parametersBoolean[$parameter] = $value;
+        if ($parameter === 'hidden') {
+            return $this->setHidden($value);
+        }
+
+        if (in_array($parameter, $this->permBooleanAttr, true)) {
+            unset($this->parameters[$parameter]);
+            $this->parametersBoolean[$parameter] = (bool) $value;
             return $this;
         }
 
-        if (empty($value)) {
+        if ($this->isBlankValue($parameter, $value)) {
             return $this;
+        }
+
+        // Keep a single copy of data-* and aria-* values already set by data() or aria().
+        if (str_starts_with($parameter, 'data-') && array_key_exists(substr($parameter, 5), $this->parametersData)) {
+            return $this->setDataAttribute(substr($parameter, 5), is_array($value) ? implode(' ', $value) : (string) $value);
+        }
+
+        if (str_starts_with($parameter, 'aria-') && array_key_exists(substr($parameter, 5), $this->parametersAria)) {
+            return $this->setAriaAttribute(substr($parameter, 5), is_array($value) ? implode(' ', $value) : (string) $value);
+        }
+
+        // As in the DOM, setting the style attribute replaces the whole inline style.
+        if ($parameter === 'style') {
+            $this->styleAttributes = [];
         }
 
         $this->parameters[$parameter] = $value;
+
+        return $this;
+    }
+
+    /**
+     * "hidden" is enumerated ("hidden", "until-found" or empty), not boolean:
+     * true renders the bare attribute, a keyword is kept as written and a falsy
+     * value removes it.
+     *
+     * @see https://html.spec.whatwg.org/multipage/interaction.html#the-hidden-attribute
+     */
+    private function setHidden(mixed $value): self
+    {
+        if ($value === null || $value === '') {
+            return $this;
+        }
+
+        unset($this->parameters['hidden'], $this->parametersBoolean['hidden']);
+
+        if (!$value) {
+            return $this;
+        }
+
+        if ($value === true || $value === 1 || $value === '1') {
+            $this->parametersBoolean['hidden'] = true;
+        } else {
+            $this->parameters['hidden'] = $value;
+        }
+
+        return $this;
+    }
+
+    /**
+     * Whether a value means "attribute not provided". Zero is a real value.
+     */
+    private function isBlankValue(string $parameter, mixed $value): bool
+    {
+        if ($value === '') {
+            return !in_array($parameter, self::KEEPS_EMPTY_VALUE, true);
+        }
+
+        return $value === null || $value === false || $value === [];
+    }
+
+    /**
+     * Store an attribute exactly as it was read, as HTMLParser does: there are no
+     * special names ("html", "append"...) and empty values are kept. It replaces
+     * any previous value of the attribute.
+     */
+    public function setRawAttribute(string $name, string $value): self
+    {
+        unset($this->parameters[$name], $this->parametersBoolean[$name]);
+
+        if ($value === '' && ($name === 'hidden' || in_array($name, $this->permBooleanAttr, true))) {
+            $this->parametersBoolean[$name] = true;
+
+            return $this;
+        }
+
+        if (str_starts_with($name, 'data-')) {
+            return $this->setDataAttribute(substr($name, 5), $value);
+        }
+
+        if (str_starts_with($name, 'aria-')) {
+            return $this->setAriaAttribute(substr($name, 5), $value);
+        }
+
+        if ($name === 'style') {
+            $this->styleAttributes = [];
+        }
+
+        match ($name) {
+            'id' => $this->id = $value,
+            'name' => $this->name = $value,
+            'class' => $this->classList = array_values(array_unique(preg_split('/[ \t\n\f\r]+/', $value, -1, PREG_SPLIT_NO_EMPTY))),
+            default => $this->parameters[$name] = $value,
+        };
 
         return $this;
     }
@@ -543,17 +771,28 @@ class TAG
     /**
      * Set one inline CSS property.
      *
-     * @throws ParametersNotAllowedException If the property is not in the allowed list.
+     * @throws ParametersNotAllowedException If the property is not in the allowed
+     *         list (parsed tags accept any property).
      */
     public function setStyleParameter(string $parameter, string $value): self
     {
-        if (!in_array($parameter, $this->permStyleAttr)) {
+        if (!$this->isAllowedStyleProperty($parameter)) {
             throw new ParametersNotAllowedException($this->tagType);
         }
 
         $this->styleAttributes[$parameter] = $value;
 
         return $this;
+    }
+
+    private function isAllowedStyleProperty(string $property): bool
+    {
+        if (in_array($property, $this->permStyleAttr, true)) {
+            return true;
+        }
+
+        // Parsed documents may use any property, so only the syntax of the name is checked.
+        return $this->parsed && preg_match('/^-{0,2}[a-z_][\w-]*\z/i', $property) === 1;
     }
 
     /**
@@ -617,7 +856,7 @@ class TAG
             return $this->addClass($class);
         }
 
-        if (in_array($class, $this->classList) || empty($class)) {
+        if ($class === null || $class === false || $class === '' || in_array($class, $this->classList)) {
             return $this;
         }
 
@@ -656,6 +895,7 @@ class TAG
      */
     public function setDataAttribute(string $data, string|array $value): self
     {
+        unset($this->parameters["data-{$data}"]);
         $this->parametersData[$data] = $value;
         return $this;
     }
@@ -705,6 +945,7 @@ class TAG
      */
     public function setAriaAttribute(string $aria, string $value): self
     {
+        unset($this->parameters["aria-{$aria}"]);
         $this->parametersAria[$aria] = $value;
         return $this;
     }
@@ -1855,11 +2096,11 @@ class TAG
      * Create a <param> tag.
      *
      * @param string $name Parameter name.
-     * @param string $value Parameter value.
+     * @param ?string $value Parameter value.
      * @param mixed ...$args Extra attributes in "name => value" form.
      * @return PARAM
      */
-    public static function param(string $name = '', string $value = '', mixed ...$args): PARAM
+    public static function param(string $name = '', ?string $value = null, mixed ...$args): PARAM
     {
         return new PARAM($name, $value, ...$args);
     }
