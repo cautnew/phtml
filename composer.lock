@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "035c0504c54c893aa189978d89a00cd6",
+    "content-hash": "8613314359b672032ac893c400feaf1a",
     "packages": [
         {
             "name": "cautnew/pcss",

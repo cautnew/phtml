@@ -1,6 +1,6 @@
 {
   "name": "cautnew/phtml",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "An easy way to create and manipulate HTML tags",
   "type": "library",
   "license": "MIT",
