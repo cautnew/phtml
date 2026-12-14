@@ -1,6 +1,6 @@
 # PHTML
 
-Build HTML with PHP objects instead of string concatenation. Create a tag, change its attributes and content as many times as you want, and render it only when you need it.
+Build HTML with PHP objects instead of string concatenation. Create a tag, change its attributes and content as many times as you want, and render it only when you need it. Already have the HTML? The [HTML parser](#html-parser) turns it into those same objects.
 
 It's possible to write HTML as a string, _but why?_
 
@@ -10,7 +10,7 @@ It's possible to write HTML as a string, _but why?_
 - Fluent API: classes, `id`, `data-*`, `aria-*`, boolean attributes, inline styles and nested content.
 - Void tags (`br`, `hr`, `img`, `input`, `meta`, `link`, `source`, ...) extend `NONCONTENTTAG`: they render self-closed and throw if you try to add content.
 - Content can be a string, another tag or an `ArrayTAG` list.
-- `HTMLParser` turns existing HTML back into objects, which can be searched with CSS selectors and changed like the DOM.
+- [HTML parser](#html-parser): `HTMLParser` turns existing HTML back into objects, which can be searched with CSS selectors and changed like the DOM.
 - Optional Bootstrap (`BS`), Font Awesome (`FA`) and Tailwind (`TW`) helpers.
 
 ## Installation
@@ -186,9 +186,9 @@ $page->appendToBody(TAG::h1(html: 'Welcome'));
 echo $page;
 ```
 
-## Reading and changing HTML
+## HTML parser
 
-`HTMLParser` converts an HTML string into PHTML objects (ready-to-run scripts are listed in [Running the examples](#running-the-examples)):
+`HTMLParser` converts an HTML string into PHTML objects, so you can read and change existing HTML (ready-to-run scripts are listed in [Running the examples](#running-the-examples)):
 
 ```php
 use CN\PHTML\Core\TAG;
@@ -246,6 +246,13 @@ As in the DOM, `prepend()`, `before()`, `after()` and `replaceWith()` move the t
 - Strings are HTML, not text: use `setText()`, or `CN\PHTML\Escaper::text()`, for user input.
 
 To wrap a tag, put the wrapper in its place first: `$p->replaceWith($div); $div->append($p);`.
+
+### Missing results and errors
+
+- `findOne()` returns `null` when nothing matches, and so does `getAttribute()` for a missing attribute.
+- An invalid CSS selector throws `InvalidSelectorException`.
+- `before()`, `after()` and `replaceWith()` throw a `LogicException` on a tag that is not inside another one.
+- Moving a tag into itself, or into or next to one of its own descendants, throws a `LogicException`.
 
 ### What to expect
 
